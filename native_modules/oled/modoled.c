@@ -140,7 +140,10 @@ static mp_obj_t triangle(size_t n,const mp_obj_t*a) {
     if(!f){int dx,dy,sx,sy,err,e2; int ax[3]={x1,x2,x3}, ay[3]={y1,y2,y3}; for(int k=0;k<3;k++){int x=ax[k],y=ay[k],X=ax[(k+1)%3],Y=ay[(k+1)%3];dx=abs(X-x);sx=x<X?1:-1;dy=-abs(Y-y);sy=y<Y?1:-1;err=dx+dy;for(;;){px(s,x,y,c);if(x==X&&y==Y)break;e2=2*err;if(e2>=dy)err+=dy,x+=sx;if(e2<=dx)err+=dx,y+=sy;}}return mp_const_none;}
     int minx=x1<x2?(x1<x3?x1:x3):(x2<x3?x2:x3),maxx=x1>x2?(x1>x3?x1:x3):(x2>x3?x2:x3);
     int miny=y1<y2?(y1<y3?y1:y3):(y2<y3?y2:y3),maxy=y1>y2?(y1>y3?y1:y3):(y2>y3?y2:y3);
-    if(minx<0)minx=0;if(miny<0)miny=0;if(maxx>=s->w)maxx=s->w-1;if(maxy>=s->h)maxy=s->h-1;
+    if (minx < 0) minx = 0;
+    if (miny < 0) miny = 0;
+    if (maxx >= s->w) maxx = s->w - 1;
+    if (maxy >= s->h) maxy = s->h - 1;
     int32_t area=edge(x1,y1,x2,y2,x3,y3);if(!area)return mp_const_none;
     for(int y=miny;y<=maxy;y++)for(int x=minx;x<=maxx;x++){int32_t e1=edge(x1,y1,x2,y2,x,y),e2=edge(x2,y2,x3,y3,x,y),e3=edge(x3,y3,x1,y1,x,y);if((area>0&&e1>=0&&e2>=0&&e3>=0)||(area<0&&e1<=0&&e2<=0&&e3<=0))px(s,x,y,c);}
     return mp_const_none;
@@ -149,7 +152,9 @@ static mp_obj_t clip(size_t n,const mp_obj_t*a) {
     ssd_t*s=MP_OBJ_TO_PTR(a[0]);int x=mp_obj_get_int(a[1]),y=mp_obj_get_int(a[2]),w=mp_obj_get_int(a[3]),h=mp_obj_get_int(a[4]);
     if(w<0||h<0)mp_raise_ValueError(MP_ERROR_TEXT("clip size must be >= 0"));
     s->cx0=x<0?0:x;s->cy0=y<0?0:y;s->cx1=x+w>s->w?s->w:x+w;s->cy1=y+h>s->h?s->h:y+h;
-    if(s->cx1<s->cx0)s->cx1=s->cx0;if(s->cy1<s->cy0)s->cy1=s->cy0;return mp_const_none;
+    if (s->cx1 < s->cx0) s->cx1 = s->cx0;
+    if (s->cy1 < s->cy0) s->cy1 = s->cy0;
+    return mp_const_none;
 }
 static mp_obj_t reset_clip(mp_obj_t o){ssd_t*s=MP_OBJ_TO_PTR(o);s->cx0=0;s->cy0=0;s->cx1=s->w;s->cy1=s->h;return mp_const_none;}
 static mp_obj_t scroll(size_t n,const mp_obj_t*a) {
