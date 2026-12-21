@@ -58,6 +58,12 @@ jobs:
           grep -a -q "native_graphics_ready" "$BUILD_DIR/micropython.bin"
           grep -a -q "draw_bitmap" "$BUILD_DIR/micropython.bin"
           grep -a -q "fill_circle" "$BUILD_DIR/micropython.bin"
+          grep -q "MP_THREAD_GIL_EXIT" ../../../native_modules/modbus/modmodbus.c
+          grep -q "MP_THREAD_GIL_ENTER" ../../../native_modules/modbus/modmodbus.c
+          grep -q "O_NONBLOCK" ../../../native_modules/modbus/modmodbus.c
+          grep -q "select(fd+1" ../../../native_modules/modbus/modmodbus.c
+          grep -q "SO_ERROR" ../../../native_modules/modbus/modmodbus.c
+          grep -q "mb_tcp_exchange_vm_safe" ../../../native_modules/modbus/modmodbus.c
           echo "Native Modbus and OLED graphics modules verified"
 
       - name: Collect firmware and build metadata
