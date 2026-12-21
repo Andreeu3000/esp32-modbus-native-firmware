@@ -7,7 +7,7 @@
 typedef struct { mp_obj_base_t base; mp_obj_t i2c, addr; uint16_t w,h; bool ready; uint8_t fb[1024]; } ssd_t;
 static void tx(ssd_t*s,uint8_t ctl,const uint8_t*p,size_t n){
  vstr_t v;vstr_init_len(&v,n+1);v.buf[0]=ctl;if(n)memcpy(v.buf+1,p,n);
- mp_obj_t d[3];mp_load_method(s->i2c,MP_QSTR_writeto,d);mp_obj_t a[2]={s->addr,mp_obj_new_bytes((byte*)v.buf,n+1)};mp_call_method_n_kw(2,0,d,a);vstr_clear(&v);
+ mp_obj_t d[2];mp_load_method(s->i2c,MP_QSTR_writeto,d);mp_obj_t a[4]={d[0],d[1],s->addr,mp_obj_new_bytes((byte*)v.buf,n+1)};mp_call_method_n_kw(2,0,a);vstr_clear(&v);
 }
 static void cmd(ssd_t*s,uint8_t c){tx(s,0,&c,1);}
 static void px(ssd_t*s,int x,int y,bool c){if(x<0||y<0||x>=s->w||y>=s->h)return;uint8_t*m=&s->fb[(y>>3)*s->w+x],b=1<<(y&7);if(c)*m|=b;else *m&=~b;}
@@ -37,5 +37,5 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(pixel_obj,3,4,pixel);static MP_DEFINE
 static MP_DEFINE_CONST_FUN_OBJ_2(contrast_obj,contrast);static MP_DEFINE_CONST_FUN_OBJ_2(invert_obj,invert);static MP_DEFINE_CONST_FUN_OBJ_2(power_obj,power);
 static const mp_rom_map_elem_t locals[]={{MP_ROM_QSTR(MP_QSTR_init),MP_ROM_PTR(&init_obj)},{MP_ROM_QSTR(MP_QSTR_show),MP_ROM_PTR(&show_obj)},{MP_ROM_QSTR(MP_QSTR_fill),MP_ROM_PTR(&fill_obj)},{MP_ROM_QSTR(MP_QSTR_pixel),MP_ROM_PTR(&pixel_obj)},{MP_ROM_QSTR(MP_QSTR_line),MP_ROM_PTR(&line_obj)},{MP_ROM_QSTR(MP_QSTR_rect),MP_ROM_PTR(&rect_obj)},{MP_ROM_QSTR(MP_QSTR_text),MP_ROM_PTR(&text_obj)},{MP_ROM_QSTR(MP_QSTR_contrast),MP_ROM_PTR(&contrast_obj)},{MP_ROM_QSTR(MP_QSTR_invert),MP_ROM_PTR(&invert_obj)},{MP_ROM_QSTR(MP_QSTR_power),MP_ROM_PTR(&power_obj)}};
 static MP_DEFINE_CONST_DICT(methods,locals);MP_DEFINE_CONST_OBJ_TYPE(ssd_type,MP_QSTR_SSD1306,MP_TYPE_FLAG_NONE,make_new,make,locals_dict,&methods);
-static const mp_rom_map_elem_t globals[]={{MP_ROM_QSTR(MP_QSTR___name__),MP_ROM_QSTR(MP_QSTR_oled)},{MP_ROM_QSTR(MP_QSTR_SSD1306),MP_ROM_PTR(&ssd_type)},{MP_ROM_QSTR(MP_QSTR_status),MP_ROM_QSTR(ready)}};
+static const mp_rom_map_elem_t globals[]={{MP_ROM_QSTR(MP_QSTR___name__),MP_ROM_QSTR(MP_QSTR_oled)},{MP_ROM_QSTR(MP_QSTR_SSD1306),MP_ROM_PTR(&ssd_type)},{MP_ROM_QSTR(MP_QSTR_status),MP_ROM_QSTR(MP_QSTR_driver_port_in_progress)}};
 static MP_DEFINE_CONST_DICT(module_globals,globals);const mp_obj_module_t oled_user_cmodule={.base={&mp_type_module},.globals=(mp_obj_dict_t*)&module_globals};MP_REGISTER_MODULE(MP_QSTR_oled,oled_user_cmodule);
