@@ -24,6 +24,9 @@ static MP_DEFINE_CONST_FUN_OBJ_1(parse_obj,parse_regs);
 #include "lwip/netdb.h"
 #include "lwip/inet.h"
 #include <errno.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/time.h>
 
 static int mb_send_all(int fd,const uint8_t *p,size_t n){while(n){int k=send(fd,p,n,0);if(k<=0)return -1;p+=k;n-=k;}return 0;}
 static int mb_recv_all(int fd,uint8_t *p,size_t n){while(n){int k=recv(fd,p,n,0);if(k<=0)return -1;p+=k;n-=k;}return 0;}
@@ -42,7 +45,7 @@ static int mb_tcp_exchange(const char *host,int port,int unit,const uint8_t *pdu
  if(mb_recv_all(fd,out,len-1))goto done;*outlen=len-1;rc=0;
  done:close(fd);return rc;
 }
-static void mb_tcp_error(int rc){if(rc==-5)mp_raise_OSError(MP_ECONNREFUSED);if(rc==-6)mp_raise_OSError(MP_ETIMEDOUT);if(rc==-3||rc==-4)mp_raise_OSError(MP_EHOSTUNREACH);mp_raise_ValueError(MP_ERROR_TEXT("Modbus TCP transport/protocol error"));}
+static void mb_tcp_error(int rc){if(rc==-5)mp_raise_OSError(ECONNREFUSED);if(rc==-6)mp_raise_OSError(ETIMEDOUT);if(rc==-3||rc==-4)mp_raise_OSError(EHOSTUNREACH);mp_raise_ValueError(MP_ERROR_TEXT("Modbus TCP transport/protocol error"));}
 static mp_obj_t tcp_read(size_t n,const mp_obj_t*a){
  const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]),f=mp_obj_get_int(a[3]),ad=mp_obj_get_int(a[4]),q=mp_obj_get_int(a[5]),to=n>6?mp_obj_get_int(a[6]):2000;
  if((f!=1&&f!=2&&f!=3&&f!=4)||unit<0||unit>255||ad<0||ad>65535||q<1||q>(f<=2?2000:125)||ad+q>65536)mp_raise_ValueError(MP_ERROR_TEXT("invalid Modbus read"));
