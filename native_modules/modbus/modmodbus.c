@@ -42,7 +42,11 @@ static int mb_tcp_exchange(const char *host,int port,int unit,const uint8_t *pdu
  uint8_t rh[7];if(mb_recv_all(fd,rh,7))goto done;
  uint16_t rid=(rh[0]<<8)|rh[1],len=(rh[4]<<8)|rh[5];
  if(rid!=id||rh[2]||rh[3]||rh[6]!=unit||len<2||len>254) {rc=-7;goto done;}
- if(mb_recv_all(fd,out,len-1))goto done;*outlen=len-1;rc=0;
+ if (mb_recv_all(fd, out, len - 1)) {
+        goto done;
+    }
+    *outlen = len - 1;
+    rc = 0;
  done:close(fd);return rc;
 }
 static void mb_tcp_error(int rc){if(rc==-5)mp_raise_OSError(ECONNREFUSED);if(rc==-6)mp_raise_OSError(ETIMEDOUT);if(rc==-3||rc==-4)mp_raise_OSError(EHOSTUNREACH);mp_raise_ValueError(MP_ERROR_TEXT("Modbus TCP transport/protocol error"));}
@@ -53,14 +57,27 @@ static mp_obj_t tcp_read(size_t n,const mp_obj_t*a){
  if(rn==2&&resp[0]==(f|0x80)){mp_raise_msg_varg(&mp_type_OSError,MP_ERROR_TEXT("Modbus exception %d"),resp[1]);}
  if(rn<2||resp[0]!=f||resp[1]+2!=rn)mp_raise_ValueError(MP_ERROR_TEXT("invalid Modbus response"));
  if(f==3||f==4){if(resp[1]!=q*2)mp_raise_ValueError(MP_ERROR_TEXT("wrong register byte count"));mp_obj_t l=mp_obj_new_list(0,NULL);for(int i=2;i<rn;i+=2)mp_obj_list_append(l,MP_OBJ_NEW_SMALL_INT((resp[i]<<8)|resp[i+1]));return l;}
- if(resp[1]!=(q+7)/8)mp_raise_ValueError(MP_ERROR_TEXT("wrong bit byte count"));mp_obj_t l=mp_obj_new_list(0,NULL);for(int i=0;i<q;i++)mp_obj_list_append(l,mp_obj_new_bool((resp[2+i/8]>>(i%8))&1));return l;
+ if (resp[1] != (q + 7) / 8) {
+        mp_raise_ValueError(MP_ERROR_TEXT("wrong bit byte count"));
+    }
+    mp_obj_t l = mp_obj_new_list(0, NULL);
+    for (int i = 0; i < q; i++) {
+        mp_obj_list_append(l, mp_obj_new_bool((resp[2 + i / 8] >> (i % 8)) & 1));
+    }
+    return l;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_read_obj,6,7,tcp_read);
 static mp_obj_t tcp_write(size_t n,const mp_obj_t*a){
  const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]),f=mp_obj_get_int(a[3]),ad=mp_obj_get_int(a[4]),v=mp_obj_get_int(a[5]),to=n>6?mp_obj_get_int(a[6]):2000;
  if((f!=5&&f!=6)||unit<0||unit>255||ad<0||ad>65535||v<0||v>65535||(f==5&&v!=0&&v!=0xff00))mp_raise_ValueError(MP_ERROR_TEXT("invalid Modbus write"));
  uint8_t pdu[5]={f,ad>>8,ad,v>>8,v},resp[254];size_t rn=0;int rc=mb_tcp_exchange(host,port,unit,pdu,5,to,resp,&rn);if(rc)mb_tcp_error(rc);
- if(rn==2&&resp[0]==(f|0x80))mp_raise_ValueError(MP_ERROR_TEXT("Modbus exception response"));if(rn!=5||memcmp(resp,pdu,5))mp_raise_ValueError(MP_ERROR_TEXT("write response mismatch"));return mp_const_true;
+ if (rn == 2 && resp[0] == (f | 0x80)) {
+        mp_raise_ValueError(MP_ERROR_TEXT("Modbus exception response"));
+    }
+    if (rn != 5 || memcmp(resp, pdu, 5)) {
+        mp_raise_ValueError(MP_ERROR_TEXT("write response mismatch"));
+    }
+    return mp_const_true;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_write_obj,6,7,tcp_write);
 
