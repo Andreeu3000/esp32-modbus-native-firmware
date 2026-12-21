@@ -1,5 +1,6 @@
 #include <string.h>
 #include "py/runtime.h"
+#include "py/mpthread.h"
 #include "py/objstr.h"
 #include "py/objlist.h"
 /* Protocol codec primitives. Transport/client/server API is layered on this core. */
@@ -49,11 +50,19 @@ static int mb_tcp_exchange(const char *host,int port,int unit,const uint8_t *pdu
     rc = 0;
  done:close(fd);return rc;
 }
+/* Network calls may block; release the VM GIL so REPL/other threads stay alive. */
+static int mb_tcp_exchange_vm_safe(const char *host,int port,int unit,const uint8_t *pdu,size_t plen,int timeout,uint8_t *out,size_t *outlen){
+    int rc;
+    MP_THREAD_GIL_EXIT();
+    rc = mb_tcp_exchange(host,port,unit,pdu,plen,timeout,out,outlen);
+    MP_THREAD_GIL_ENTER();
+    return rc;
+}
 static void mb_tcp_error(int rc){if(rc==-5)mp_raise_OSError(ECONNREFUSED);if(rc==-6)mp_raise_OSError(ETIMEDOUT);if(rc==-3||rc==-4)mp_raise_OSError(EHOSTUNREACH);mp_raise_ValueError(MP_ERROR_TEXT("Modbus TCP transport/protocol error"));}
 static mp_obj_t tcp_read(size_t n,const mp_obj_t*a){
  const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]),f=mp_obj_get_int(a[3]),ad=mp_obj_get_int(a[4]),q=mp_obj_get_int(a[5]),to=n>6?mp_obj_get_int(a[6]):2000;
  if((f!=1&&f!=2&&f!=3&&f!=4)||unit<0||unit>255||ad<0||ad>65535||q<1||q>(f<=2?2000:125)||ad+q>65536)mp_raise_ValueError(MP_ERROR_TEXT("invalid Modbus read"));
- uint8_t pdu[5]={f,ad>>8,ad,q>>8,q},resp[254];size_t rn=0;int rc=mb_tcp_exchange(host,port,unit,pdu,5,to,resp,&rn);if(rc)mb_tcp_error(rc);
+ uint8_t pdu[5]={f,ad>>8,ad,q>>8,q},resp[254];size_t rn=0;int rc=mb_tcp_exchange_vm_safe(host,port,unit,pdu,5,to,resp,&rn);if(rc)mb_tcp_error(rc);
  if(rn==2&&resp[0]==(f|0x80)){mp_raise_msg_varg(&mp_type_OSError,MP_ERROR_TEXT("Modbus exception %d"),resp[1]);}
  if(rn<2||resp[0]!=f||resp[1]+2!=rn)mp_raise_ValueError(MP_ERROR_TEXT("invalid Modbus response"));
  if(f==3||f==4){if(resp[1]!=q*2)mp_raise_ValueError(MP_ERROR_TEXT("wrong register byte count"));mp_obj_t l=mp_obj_new_list(0,NULL);for(int i=2;i<rn;i+=2)mp_obj_list_append(l,MP_OBJ_NEW_SMALL_INT((resp[i]<<8)|resp[i+1]));return l;}
@@ -70,7 +79,7 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_read_obj,6,7,tcp_read);
 static mp_obj_t tcp_write(size_t n,const mp_obj_t*a){
  const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]),f=mp_obj_get_int(a[3]),ad=mp_obj_get_int(a[4]),v=mp_obj_get_int(a[5]),to=n>6?mp_obj_get_int(a[6]):2000;
  if((f!=5&&f!=6)||unit<0||unit>255||ad<0||ad>65535||v<0||v>65535||(f==5&&v!=0&&v!=0xff00))mp_raise_ValueError(MP_ERROR_TEXT("invalid Modbus write"));
- uint8_t pdu[5]={f,ad>>8,ad,v>>8,v},resp[254];size_t rn=0;int rc=mb_tcp_exchange(host,port,unit,pdu,5,to,resp,&rn);if(rc)mb_tcp_error(rc);
+ uint8_t pdu[5]={f,ad>>8,ad,v>>8,v},resp[254];size_t rn=0;int rc=mb_tcp_exchange_vm_safe(host,port,unit,pdu,5,to,resp,&rn);if(rc)mb_tcp_error(rc);
  if (rn == 2 && resp[0] == (f | 0x80)) {
         mp_raise_ValueError(MP_ERROR_TEXT("Modbus exception response"));
     }
