@@ -239,7 +239,7 @@ static mp_obj_t mb_rtu_read(size_t n,const mp_obj_t*a) {
     else{for(int i=0;i<q;i++)mp_obj_list_append(l,mp_obj_new_bool((rx[3+i/8]>>(i%8))&1));}
     return l;
 }
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(rtu_read_obj,5,7,mb_rtu_read);
+MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(rtu_read_obj,5,7,mb_rtu_read);
 static mp_obj_t mb_rtu_write(size_t n,const mp_obj_t*a) {
     mp_obj_t uart=a[0],de=n>6?a[6]:mp_const_none;
     int unit=mp_obj_get_int(a[1]),fc=mp_obj_get_int(a[2]),ad=mp_obj_get_int(a[3]),v=mp_obj_get_int(a[4]);
@@ -251,7 +251,7 @@ static mp_obj_t mb_rtu_write(size_t n,const mp_obj_t*a) {
     if(rn!=8||memcmp(tx,rx,8))mp_raise_ValueError(MP_ERROR_TEXT("RTU write echo mismatch"));
     return mp_const_true;
 }
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(rtu_write_obj,5,7,mb_rtu_write);
+MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(rtu_write_obj,5,7,mb_rtu_write);
 static mp_obj_t mb_tcp_raw(size_t n,const mp_obj_t*a) {
     const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]),to=n>4?mp_obj_get_int(a[4]):2000;
     mp_buffer_info_t p;mp_get_buffer_raise(a[3],&p,MP_BUFFER_READ);
@@ -260,7 +260,7 @@ static mp_obj_t mb_tcp_raw(size_t n,const mp_obj_t*a) {
     if(rc) { mb_tcp_error(rc); }
     return mp_obj_new_bytes(out,olen);
 }
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_raw_obj,4,5,mb_tcp_raw);
+MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_raw_obj,4,5,mb_tcp_raw);
 static mp_obj_t mb_tcp_write_multiple(size_t n,const mp_obj_t*a) {
     const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]),fc=mp_obj_get_int(a[3]);
     int ad=mp_obj_get_int(a[4]),to=n>6?mp_obj_get_int(a[6]):2000;mp_obj_t vals=a[5];size_t q=(size_t)mp_obj_get_int(mp_obj_len(vals));
@@ -274,7 +274,7 @@ static mp_obj_t mb_tcp_write_multiple(size_t n,const mp_obj_t*a) {
     if(rn!=5||memcmp(r,pdu,5))mp_raise_ValueError(MP_ERROR_TEXT("multiple write response mismatch"));
     return mp_const_true;
 }
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_write_multiple_obj,6,7,mb_tcp_write_multiple);
+MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_write_multiple_obj,6,7,mb_tcp_write_multiple);
 static mp_obj_t mb_tcp_mask_write(size_t n,const mp_obj_t*a) {
     const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]);
     int ad=mp_obj_get_int(a[3]),am=mp_obj_get_int(a[4]),om=mp_obj_get_int(a[5]),to=n>6?mp_obj_get_int(a[6]):2000;
@@ -284,7 +284,7 @@ static mp_obj_t mb_tcp_mask_write(size_t n,const mp_obj_t*a) {
     if(rn!=7||memcmp(p,r,7)) { mp_raise_ValueError(MP_ERROR_TEXT("mask write response mismatch")); }
     return mp_const_true;
 }
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_mask_write_obj,6,7,mb_tcp_mask_write);
+MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_mask_write_obj,6,7,mb_tcp_mask_write);
 static mp_obj_t mb_tcp_readwrite(size_t n,const mp_obj_t*a) {
     const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]);
     int ra=mp_obj_get_int(a[3]),rq=mp_obj_get_int(a[4]),wa=mp_obj_get_int(a[5]),to=n>7?mp_obj_get_int(a[7]):2000;
@@ -297,7 +297,7 @@ static mp_obj_t mb_tcp_readwrite(size_t n,const mp_obj_t*a) {
     if(rn!=(size_t)(2+rq*2)||r[0]!=23||r[1]!=rq*2)mp_raise_ValueError(MP_ERROR_TEXT("read/write response mismatch"));
     mp_obj_t l=mp_obj_new_list(0,NULL);for(int i=0;i<rq;i++)mp_obj_list_append(l,MP_OBJ_NEW_SMALL_INT((r[2+i*2]<<8)|r[3+i*2]));return l;
 }
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_readwrite_obj,7,8,mb_tcp_readwrite);
+MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_readwrite_obj,7,8,mb_tcp_readwrite);
 static mp_obj_t mb_rtu_raw(size_t n,const mp_obj_t*a) {
     mp_obj_t uart=a[0],de=n>3?a[3]:mp_const_none;int to=n>2?mp_obj_get_int(a[2]):2000;
     mp_buffer_info_t b;mp_get_buffer_raise(a[1],&b,MP_BUFFER_READ);if(b.len<4||b.len>256)mp_raise_ValueError(MP_ERROR_TEXT("RTU raw frame must be 4..256 bytes"));
@@ -305,4 +305,4 @@ static mp_obj_t mb_rtu_raw(size_t n,const mp_obj_t*a) {
     if(tx[b.len-2]!=(uint8_t)c||tx[b.len-1]!=(uint8_t)(c>>8))mp_raise_ValueError(MP_ERROR_TEXT("raw RTU request CRC mismatch"));
     size_t rn=mb_rtu_exchange(uart,de,tx,b.len,to,rx,sizeof(rx));return mp_obj_new_bytes(rx,rn);
 }
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(rtu_raw_obj,2,4,mb_rtu_raw);
+MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(rtu_raw_obj,2,4,mb_rtu_raw);
