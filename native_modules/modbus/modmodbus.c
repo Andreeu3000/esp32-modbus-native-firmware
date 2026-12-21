@@ -28,8 +28,7 @@ static MP_DEFINE_CONST_FUN_OBJ_1(parse_obj,parse_regs);
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/time.h>
-
-#include "lwip/fcntl.h"
+#include <fcntl.h>
 #include "esp_timer.h"
 #include <errno.h>
 #include <stdio.h>
@@ -114,9 +113,13 @@ cleanup:
 }
 /* Keep MicroPython responsive during DNS, connect, send and receive. */
 static int mb_tcp_exchange_vm_safe(const char *host,int port,int unit,const uint8_t *pdu,size_t plen,int timeout,uint8_t *out,size_t *outlen) {
+    char host_copy[256];
+    size_t host_len = strlen(host);
+    if (host_len == 0 || host_len >= sizeof(host_copy)) return MB_E_ARGUMENT;
+    memcpy(host_copy, host, host_len + 1);
     int rc;
     MP_THREAD_GIL_EXIT();
-    rc = mb_tcp_exchange(host,port,unit,pdu,plen,timeout,out,outlen);
+    rc = mb_tcp_exchange(host_copy,port,unit,pdu,plen,timeout,out,outlen);
     MP_THREAD_GIL_ENTER();
     return rc;
 }
