@@ -64,16 +64,32 @@ d.draw_bitmap(10, 10, 16, 16, imagen, oled.BITMAP_HMSB, True)
 - La fuente incluida es ASCII 5x7 escalable por duplicación de píxeles. No incluye todavía familias tipográficas externas ni UTF-8.
 - Las primitivas de spritesheet, colisiones, tilemaps, cámara, UI animada y motor de juegos completo quedan para una siguiente capa; no se presentan como implementadas en esta versión.
 
-## Modbus
+## Modbus nativo en C
 
-El módulo `modbus` actual ofrece primitivas de codificación/decodificación:
-- `crc16(data)`, `rtu_append_crc(data)`, `validate_rtu(frame)`
-- `read_request(unit, function, address, quantity)`
-- `write_single(unit, function, address, value)`
-- `tcp_mbap(transaction_id, unit, pdu)`
-- `parse_registers(response)`
+El protocolo y el transporte Modbus/TCP se ejecutan en C dentro del firmware, usando sockets lwIP. No hay sockets ni construcción de tramas en Python. La asociación WiFi sigue usando `network.WLAN`, como corresponde al sistema de red de MicroPython.
 
-Todavía no implementa clientes/servidores RTU/TCP completos ni transporte UART/TCP. El objetivo es mantener separada la codificación de protocolo del transporte.
+### API TCP disponible
+
+```python
+import network, modbus
+
+w = network.WLAN(network.STA_IF)
+w.active(True)
+w.connect("SSID", "PASSWORD")
+
+# lectura: host, puerto, unit id, función, dirección, cantidad, timeout_ms
+regs = modbus.tcp_read("192.168.100.210", 502, 1, 3, 0, 10, 2000)
+inputs = modbus.tcp_read("192.168.100.210", 502, 1, 4, 0, 4)
+coils = modbus.tcp_read("192.168.100.210", 502, 1, 1, 0, 8)
+
+# escritura FC5 (coil: 0 o 0xff00) y FC6 (registro)
+modbus.tcp_write("192.168.100.210", 502, 1, 6, 0, 1234)
+modbus.tcp_write("192.168.100.210", 502, 1, 5, 0, 0xff00)
+```
+
+Cada llamada abre una conexión TCP, envía una petición MBAP/PDU, valida transaction ID, protocol ID, unit ID y longitud, recibe la respuesta y cierra el socket. Timeout por defecto: 2000 ms. Funciones de lectura 01/02/03/04 y escritura simple 05/06. También se conservan las primitivas de codec RTU/MBAP.
+
+**Pendiente para completar la biblioteca:** conexión persistente/objeto cliente, escritura múltiple 0F/10, mask write 16, read-write multiple 17, servidor TCP, transporte RTU por UART/RS485 y sus servidores. No se anuncian como implementados todavía. El objetivo es portar la cobertura funcional de Modbus ESP8266 a C nativo, adaptada a MicroPython y ESP-IDF.
 
 ## Compilar
 
