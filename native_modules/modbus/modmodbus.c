@@ -155,6 +155,13 @@ static mp_obj_t tcp_write(size_t n,const mp_obj_t*a){
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_write_obj,6,7,tcp_write);
 
+extern const mp_obj_fun_builtin_var_t tcp_raw_obj;
+extern const mp_obj_fun_builtin_var_t tcp_write_multiple_obj;
+extern const mp_obj_fun_builtin_var_t tcp_mask_write_obj;
+extern const mp_obj_fun_builtin_var_t tcp_readwrite_obj;
+extern const mp_obj_fun_builtin_var_t rtu_read_obj;
+extern const mp_obj_fun_builtin_var_t rtu_write_obj;
+extern const mp_obj_fun_builtin_var_t rtu_raw_obj;
 static const mp_rom_map_elem_t globals[]={{MP_ROM_QSTR(MP_QSTR___name__),MP_ROM_QSTR(MP_QSTR_modbus)},{MP_ROM_QSTR(MP_QSTR_crc16),MP_ROM_PTR(&crc_obj)},{MP_ROM_QSTR(MP_QSTR_rtu_append_crc),MP_ROM_PTR(&addcrc_obj)},{MP_ROM_QSTR(MP_QSTR_validate_rtu),MP_ROM_PTR(&valid_obj)},{MP_ROM_QSTR(MP_QSTR_read_request),MP_ROM_PTR(&readreq_obj)},{MP_ROM_QSTR(MP_QSTR_write_single),MP_ROM_PTR(&writereg_obj)},{MP_ROM_QSTR(MP_QSTR_tcp_mbap),MP_ROM_PTR(&mbap_obj)},{MP_ROM_QSTR(MP_QSTR_parse_registers),MP_ROM_PTR(&parse_obj)},{MP_ROM_QSTR(MP_QSTR_tcp_read),MP_ROM_PTR(&tcp_read_obj)},{MP_ROM_QSTR(MP_QSTR_tcp_write),MP_ROM_PTR(&tcp_write_obj)},{MP_ROM_QSTR(MP_QSTR_tcp_raw),MP_ROM_PTR(&tcp_raw_obj)},{MP_ROM_QSTR(MP_QSTR_tcp_write_multiple),MP_ROM_PTR(&tcp_write_multiple_obj)},{MP_ROM_QSTR(MP_QSTR_tcp_mask_write),MP_ROM_PTR(&tcp_mask_write_obj)},{MP_ROM_QSTR(MP_QSTR_tcp_readwrite),MP_ROM_PTR(&tcp_readwrite_obj)},{MP_ROM_QSTR(MP_QSTR_rtu_read),MP_ROM_PTR(&rtu_read_obj)},{MP_ROM_QSTR(MP_QSTR_rtu_write),MP_ROM_PTR(&rtu_write_obj)},{MP_ROM_QSTR(MP_QSTR_rtu_raw),MP_ROM_PTR(&rtu_raw_obj)},{MP_ROM_QSTR(MP_QSTR_status),MP_ROM_QSTR(MP_QSTR_modbus_native_extended)}};
 static MP_DEFINE_CONST_DICT(dict,globals);const mp_obj_module_t modbus_user_cmodule={.base={&mp_type_module},.globals=(mp_obj_dict_t*)&dict};MP_REGISTER_MODULE(MP_QSTR_modbus,modbus_user_cmodule);
 
@@ -250,12 +257,13 @@ static mp_obj_t mb_tcp_raw(size_t n,const mp_obj_t*a) {
     mp_buffer_info_t p;mp_get_buffer_raise(a[3],&p,MP_BUFFER_READ);
     if(p.len<1||p.len>253)mp_raise_ValueError(MP_ERROR_TEXT("raw PDU must contain 1..253 bytes"));
     uint8_t out[254];size_t olen=0;int rc=mb_tcp_exchange_vm_safe(host,port,unit,p.buf,p.len,to,out,&olen);
-    if(rc)mb_tcp_error(rc);return mp_obj_new_bytes(out,olen);
+    if(rc) { mb_tcp_error(rc); }
+    return mp_obj_new_bytes(out,olen);
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_raw_obj,4,5,mb_tcp_raw);
 static mp_obj_t mb_tcp_write_multiple(size_t n,const mp_obj_t*a) {
     const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]),fc=mp_obj_get_int(a[3]);
-    int ad=mp_obj_get_int(a[4]),to=n>6?mp_obj_get_int(a[6]):2000;mp_obj_t vals=a[5];size_t q=mp_obj_len(vals);
+    int ad=mp_obj_get_int(a[4]),to=n>6?mp_obj_get_int(a[6]):2000;mp_obj_t vals=a[5];size_t q=(size_t)mp_obj_get_int(mp_obj_len(vals));
     if((fc!=15&&fc!=16)||ad<0||ad>65535||q<1||q>(fc==15?1968:123)||ad+(int)q>65536)
         mp_raise_ValueError(MP_ERROR_TEXT("invalid multiple write"));
     size_t nb=fc==15?(q+7)/8:q*2;uint8_t pdu[253]={fc,ad>>8,ad,q>>8,q,nb};
@@ -273,13 +281,14 @@ static mp_obj_t mb_tcp_mask_write(size_t n,const mp_obj_t*a) {
     if(ad<0||ad>65535||am<0||am>65535||om<0||om>65535)mp_raise_ValueError(MP_ERROR_TEXT("invalid mask write"));
     uint8_t p[7]={22,ad>>8,ad,am>>8,am,om>>8,om},r[254];size_t rn=0;
     int rc=mb_tcp_exchange_vm_safe(host,port,unit,p,7,to,r,&rn);if(rc)mb_tcp_error(rc);
-    if(rn!=7||memcmp(p,r,7))mp_raise_ValueError(MP_ERROR_TEXT("mask write response mismatch"));return mp_const_true;
+    if(rn!=7||memcmp(p,r,7)) { mp_raise_ValueError(MP_ERROR_TEXT("mask write response mismatch")); }
+    return mp_const_true;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(tcp_mask_write_obj,6,7,mb_tcp_mask_write);
 static mp_obj_t mb_tcp_readwrite(size_t n,const mp_obj_t*a) {
     const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]);
     int ra=mp_obj_get_int(a[3]),rq=mp_obj_get_int(a[4]),wa=mp_obj_get_int(a[5]),to=n>7?mp_obj_get_int(a[7]):2000;
-    mp_obj_t vals=a[6];size_t wq=mp_obj_len(vals);
+    mp_obj_t vals=a[6];size_t wq=(size_t)mp_obj_get_int(mp_obj_len(vals));
     if(ra<0||ra>65535||rq<1||rq>125||ra+rq>65536||wa<0||wa>65535||wq<1||wq>121||wa+(int)wq>65536)
         mp_raise_ValueError(MP_ERROR_TEXT("invalid read/write multiple"));
     size_t nb=wq*2;uint8_t p[253]={23,ra>>8,ra,rq>>8,rq,wa>>8,wa,wq>>8,wq,nb};
