@@ -52,9 +52,9 @@ jobs:
           BUILD_DIR="micropython/ports/esp32/build"
           grep -R -q "modmodbus.c" "$BUILD_DIR/build.ninja"
           grep -R -q "modoled.c" "$BUILD_DIR/build.ninja"
-          grep -a -q "transport_port_in_progress" "$BUILD_DIR/micropython.bin"
+          grep -a -q "protocol_codec_ready" "$BUILD_DIR/micropython.bin"
           grep -a -q "driver_port_in_progress" "$BUILD_DIR/micropython.bin"
-          echo "Both native module stubs are present in micropython.bin"
+          echo "Both native modules are present in micropython.bin"
 
       - name: Collect firmware and build metadata
         if: success()
