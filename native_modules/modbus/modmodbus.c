@@ -112,6 +112,14 @@ cleanup:
     freeaddrinfo(res);
     return rc;
 }
+/* Keep MicroPython responsive during DNS, connect, send and receive. */
+static int mb_tcp_exchange_vm_safe(const char *host,int port,int unit,const uint8_t *pdu,size_t plen,int timeout,uint8_t *out,size_t *outlen) {
+    int rc;
+    MP_THREAD_GIL_EXIT();
+    rc = mb_tcp_exchange(host,port,unit,pdu,plen,timeout,out,outlen);
+    MP_THREAD_GIL_ENTER();
+    return rc;
+}
 static void mb_tcp_error(int rc){if(rc==MB_E_ARGUMENT)mp_raise_ValueError(MP_ERROR_TEXT("invalid Modbus TCP arguments"));if(rc==MB_E_CONNECT)mp_raise_OSError(ECONNREFUSED);if(rc==MB_E_TIMEOUT)mp_raise_OSError(ETIMEDOUT);if(rc==MB_E_DNS||rc==MB_E_SOCKET)mp_raise_OSError(EHOSTUNREACH);if(rc==MB_E_IO)mp_raise_OSError(EIO);mp_raise_ValueError(MP_ERROR_TEXT("Modbus TCP transport/protocol error"));}
 static mp_obj_t tcp_read(size_t n,const mp_obj_t*a){
  const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]),f=mp_obj_get_int(a[3]),ad=mp_obj_get_int(a[4]),q=mp_obj_get_int(a[5]),to=n>6?mp_obj_get_int(a[6]):2000;
