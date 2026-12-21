@@ -61,6 +61,7 @@ jobs:
           grep -q "MP_THREAD_GIL_EXIT" native_modules/modbus/modmodbus.c
           grep -q "MP_THREAD_GIL_ENTER" native_modules/modbus/modmodbus.c
           grep -q "O_NONBLOCK" native_modules/modbus/modmodbus.c
+          ! grep -q "lwip/fcntl.h" native_modules/modbus/modmodbus.c
           grep -q "select(fd+1" native_modules/modbus/modmodbus.c
           grep -q "SO_ERROR" native_modules/modbus/modmodbus.c
           grep -q "mb_tcp_exchange_vm_safe" native_modules/modbus/modmodbus.c
