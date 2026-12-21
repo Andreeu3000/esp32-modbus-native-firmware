@@ -39,8 +39,11 @@ jobs:
           IDF_TARGET: esp32
         run: |
           . /opt/esp/idf/export.sh
+          MODULES_CMAKE="$(realpath ../../../native_modules/micropython.cmake)"
+          test -f "$MODULES_CMAKE"
+          echo "Using native modules: $MODULES_CMAKE"
           idf.py -D MICROPY_BOARD=ESP32_GENERIC \
-            -D USER_C_MODULES=${{ github.workspace }}/native_modules/micropython.cmake \
+            -D USER_C_MODULES="$MODULES_CMAKE" \
             build
 
       - name: Verify native modules were compiled
