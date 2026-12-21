@@ -1,2 +1,3 @@
-# Native MicroPython modules are registered here as they are implemented.
-# Each module's micropython.cmake is included by this file.
+# Register the native modules built into this firmware.
+include(${CMAKE_CURRENT_LIST_DIR}/modbus/micropython.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/oled/micropython.cmake)
