@@ -33,21 +33,34 @@ jobs:
         working-directory: micropython
         run: make -C mpy-cross -j2
 
-      - name: Build ESP32_GENERIC
+      - name: Build ESP32_GENERIC with native modules
         working-directory: micropython/ports/esp32
         env:
           IDF_TARGET: esp32
         run: |
           . /opt/esp/idf/export.sh
-          idf.py -D MICROPY_BOARD=ESP32_GENERIC build
+          idf.py -D MICROPY_BOARD=ESP32_GENERIC \
+            -D USER_C_MODULES=${{ github.workspace }}/native_modules/micropython.cmake \
+            build
+
+      - name: Verify native modules were compiled
+        run: |
+          set -eu
+          BUILD_DIR="micropython/ports/esp32/build"
+          grep -R -q "modmodbus.c" "$BUILD_DIR/build.ninja"
+          grep -R -q "modoled.c" "$BUILD_DIR/build.ninja"
+          grep -a -q "transport_port_in_progress" "$BUILD_DIR/micropython.bin"
+          grep -a -q "driver_port_in_progress" "$BUILD_DIR/micropython.bin"
+          echo "Both native module stubs are present in micropython.bin"
 
       - name: Collect firmware and build metadata
         if: success()
         run: |
           mkdir -p firmware
-          find micropython/ports/esp32/build -type f -name "*.bin" -exec cp {} firmware/ \;
-          test -n "$(find firmware -type f -name '*.bin' -print -quit)"
-          cp micropython/ports/esp32/build/sdkconfig firmware/sdkconfig
+          cp micropython/ports/esp32/build/bootloader/bootloader.bin firmware/
+          cp micropython/ports/esp32/build/partition_table/partition-table.bin firmware/
+          cp micropython/ports/esp32/build/micropython.bin firmware/
+          cp micropython/ports/esp32/build/sdkconfig firmware/
           git -C micropython rev-parse HEAD > firmware/micropython-commit.txt
           ls -lh firmware
 
