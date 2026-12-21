@@ -29,36 +29,90 @@ static MP_DEFINE_CONST_FUN_OBJ_1(parse_obj,parse_regs);
 #include <unistd.h>
 #include <sys/time.h>
 
-static int mb_send_all(int fd,const uint8_t *p,size_t n){while(n){int k=send(fd,p,n,0);if(k<=0)return -1;p+=k;n-=k;}return 0;}
-static int mb_recv_all(int fd,uint8_t *p,size_t n){while(n){int k=recv(fd,p,n,0);if(k<=0)return -1;p+=k;n-=k;}return 0;}
-static int mb_tcp_exchange(const char *host,int port,int unit,const uint8_t *pdu,size_t plen,int timeout,uint8_t *out,size_t *outlen){
- if(port<1||port>65535||unit<0||unit>255||plen<1||plen>253||timeout<1)return -2;
- char ps[6];snprintf(ps,sizeof(ps),"%d",port);struct addrinfo hints={0},*res=NULL;hints.ai_family=AF_UNSPEC;hints.ai_socktype=SOCK_STREAM;
- if(getaddrinfo(host,ps,&hints,&res)!=0||!res)return -3;
- int fd=socket(res->ai_family,res->ai_socktype,res->ai_protocol);if(fd<0){freeaddrinfo(res);return -4;}
- struct timeval tv={timeout/1000,(timeout%1000)*1000};setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof(tv));setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&tv,sizeof(tv));
- if(connect(fd,res->ai_addr,res->ai_addrlen)<0){close(fd);freeaddrinfo(res);return -5;}freeaddrinfo(res);
- static uint16_t tid=0;uint16_t id=++tid;uint8_t h[7]={(uint8_t)(id>>8),(uint8_t)id,0,0,(uint8_t)((plen+1)>>8),(uint8_t)(plen+1),(uint8_t)unit};
- int rc=-6;if(mb_send_all(fd,h,7)||mb_send_all(fd,pdu,plen))goto done;
- uint8_t rh[7];if(mb_recv_all(fd,rh,7))goto done;
- uint16_t rid=(rh[0]<<8)|rh[1],len=(rh[4]<<8)|rh[5];
- if(rid!=id||rh[2]||rh[3]||rh[6]!=unit||len<2||len>254) {rc=-7;goto done;}
- if (mb_recv_all(fd, out, len - 1)) {
-        goto done;
+#include "lwip/fcntl.h"
+#include "esp_timer.h"
+#include <errno.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/select.h>
+
+#define MB_TCP_MAX_TIMEOUT_MS 60000
+enum { MB_OK=0, MB_E_ARGUMENT=-2, MB_E_DNS=-3, MB_E_SOCKET=-4,
+       MB_E_CONNECT=-5, MB_E_TIMEOUT=-6, MB_E_PROTOCOL=-7, MB_E_IO=-8 };
+
+static int64_t mb_now_ms(void) { return esp_timer_get_time() / 1000; }
+
+static int mb_wait_socket(int fd, bool wr, int64_t deadline) {
+    for (;;) {
+        int64_t left = deadline - mb_now_ms();
+        if (left <= 0) return MB_E_TIMEOUT;
+        fd_set r, w;
+        FD_ZERO(&r); FD_ZERO(&w);
+        if (wr) FD_SET(fd, &w); else FD_SET(fd, &r);
+        struct timeval tv = { .tv_sec=left/1000, .tv_usec=(left%1000)*1000 };
+        int n = select(fd+1, &r, &w, NULL, &tv);
+        if (n > 0) return 0;
+        if (n == 0) return MB_E_TIMEOUT;
+        if (errno != EINTR) return MB_E_IO;
     }
-    *outlen = len - 1;
-    rc = 0;
- done:close(fd);return rc;
 }
-/* Network calls may block; release the VM GIL so REPL/other threads stay alive. */
-static int mb_tcp_exchange_vm_safe(const char *host,int port,int unit,const uint8_t *pdu,size_t plen,int timeout,uint8_t *out,size_t *outlen){
-    int rc;
-    MP_THREAD_GIL_EXIT();
-    rc = mb_tcp_exchange(host,port,unit,pdu,plen,timeout,out,outlen);
-    MP_THREAD_GIL_ENTER();
+static int mb_send_all(int fd,const uint8_t *p,size_t n,int64_t deadline) {
+    while(n) {
+        int rc=mb_wait_socket(fd,true,deadline); if(rc) return rc;
+        int k=send(fd,p,n,0);
+        if(k>0){p+=k;n-=(size_t)k;continue;}
+        if(k<0&&(errno==EINTR||errno==EAGAIN||errno==EWOULDBLOCK))continue;
+        return MB_E_IO;
+    }
+    return 0;
+}
+static int mb_recv_all(int fd,uint8_t *p,size_t n,int64_t deadline) {
+    while(n) {
+        int rc=mb_wait_socket(fd,false,deadline); if(rc) return rc;
+        int k=recv(fd,p,n,0);
+        if(k>0){p+=k;n-=(size_t)k;continue;}
+        if(k<0&&(errno==EINTR||errno==EAGAIN||errno==EWOULDBLOCK))continue;
+        return MB_E_IO;
+    }
+    return 0;
+}
+static int mb_tcp_exchange(const char *host,int port,int unit,const uint8_t *pdu,
+    size_t plen,int timeout,uint8_t *out,size_t *outlen) {
+    if(!host||!host[0]||port<1||port>65535||unit<0||unit>255||
+       plen<1||plen>253||timeout<1||timeout>MB_TCP_MAX_TIMEOUT_MS) return MB_E_ARGUMENT;
+    char service[6]; snprintf(service,sizeof(service),"%d",port);
+    struct addrinfo hints={0},*res=NULL;
+    hints.ai_family=AF_UNSPEC; hints.ai_socktype=SOCK_STREAM; hints.ai_protocol=IPPROTO_TCP;
+    /* Called with the MicroPython GIL released. */
+    if(getaddrinfo(host,service,&hints,&res)!=0||!res){if(res)freeaddrinfo(res);return MB_E_DNS;}
+    int fd=-1,rc=MB_E_SOCKET;
+    int64_t deadline=mb_now_ms()+timeout;
+    fd=socket(res->ai_family,res->ai_socktype,res->ai_protocol);
+    if(fd<0)goto cleanup;
+    int flags=fcntl(fd,F_GETFL,0);
+    if(flags<0||fcntl(fd,F_SETFL,flags|O_NONBLOCK)<0)goto cleanup;
+    if(connect(fd,res->ai_addr,res->ai_addrlen)<0){
+        if(errno!=EINPROGRESS&&errno!=EWOULDBLOCK){rc=MB_E_CONNECT;goto cleanup;}
+        rc=mb_wait_socket(fd,true,deadline);if(rc)goto cleanup;
+        int err=0;socklen_t elen=sizeof(err);
+        if(getsockopt(fd,SOL_SOCKET,SO_ERROR,&err,&elen)<0||err){rc=MB_E_CONNECT;goto cleanup;}
+    }
+    uint16_t id=(uint16_t)((uint64_t)esp_timer_get_time()^(uintptr_t)pdu);
+    uint8_t frame[260]={0};
+    frame[0]=id>>8;frame[1]=id;frame[4]=(plen+1)>>8;frame[5]=plen+1;frame[6]=unit;
+    memcpy(frame+7,pdu,plen);
+    rc=mb_send_all(fd,frame,plen+7,deadline);if(rc)goto cleanup;
+    uint8_t rh[7];rc=mb_recv_all(fd,rh,7,deadline);if(rc)goto cleanup;
+    uint16_t rid=(rh[0]<<8)|rh[1],len=(rh[4]<<8)|rh[5];
+    if(rid!=id||rh[2]||rh[3]||rh[6]!=(uint8_t)unit||len<2||len>254){rc=MB_E_PROTOCOL;goto cleanup;}
+    rc=mb_recv_all(fd,out,len-1,deadline);if(rc)goto cleanup;
+    *outlen=len-1;rc=MB_OK;
+cleanup:
+    if(fd>=0){shutdown(fd,SHUT_RDWR);close(fd);}
+    freeaddrinfo(res);
     return rc;
 }
-static void mb_tcp_error(int rc){if(rc==-5)mp_raise_OSError(ECONNREFUSED);if(rc==-6)mp_raise_OSError(ETIMEDOUT);if(rc==-3||rc==-4)mp_raise_OSError(EHOSTUNREACH);mp_raise_ValueError(MP_ERROR_TEXT("Modbus TCP transport/protocol error"));}
+static void mb_tcp_error(int rc){if(rc==MB_E_ARGUMENT)mp_raise_ValueError(MP_ERROR_TEXT("invalid Modbus TCP arguments"));if(rc==MB_E_CONNECT)mp_raise_OSError(ECONNREFUSED);if(rc==MB_E_TIMEOUT)mp_raise_OSError(ETIMEDOUT);if(rc==MB_E_DNS||rc==MB_E_SOCKET)mp_raise_OSError(EHOSTUNREACH);if(rc==MB_E_IO)mp_raise_OSError(EIO);mp_raise_ValueError(MP_ERROR_TEXT("Modbus TCP transport/protocol error"));}
 static mp_obj_t tcp_read(size_t n,const mp_obj_t*a){
  const char *host=mp_obj_str_get_str(a[0]);int port=mp_obj_get_int(a[1]),unit=mp_obj_get_int(a[2]),f=mp_obj_get_int(a[3]),ad=mp_obj_get_int(a[4]),q=mp_obj_get_int(a[5]),to=n>6?mp_obj_get_int(a[6]):2000;
  if((f!=1&&f!=2&&f!=3&&f!=4)||unit<0||unit>255||ad<0||ad>65535||q<1||q>(f<=2?2000:125)||ad+q>65536)mp_raise_ValueError(MP_ERROR_TEXT("invalid Modbus read"));
