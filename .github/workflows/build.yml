@@ -54,7 +54,7 @@ jobs:
           BUILD_DIR="micropython/ports/esp32/build"
           grep -q "modmodbus.c" "$BUILD_DIR/build.ninja"
           grep -q "modoled.c" "$BUILD_DIR/build.ninja"
-          grep -a -q "tcp_client_codec_ready" "$BUILD_DIR/micropython.bin"
+          grep -a -q "modbus_native_extended" "$BUILD_DIR/micropython.bin"
           grep -a -q "native_graphics_ready" "$BUILD_DIR/micropython.bin"
           grep -a -q "draw_bitmap" "$BUILD_DIR/micropython.bin"
           grep -a -q "fill_circle" "$BUILD_DIR/micropython.bin"
