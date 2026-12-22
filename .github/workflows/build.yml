@@ -8,11 +8,13 @@ on:
       - ".github/workflows/build.yml"
       - "native_modules/**"
       - "README.md"
+      - "examples/**"
   pull_request:
     paths:
       - ".github/workflows/build.yml"
       - "native_modules/**"
       - "README.md"
+      - "examples/**"
 
 jobs:
   build:
@@ -46,15 +48,24 @@ jobs:
             -D USER_C_MODULES="$MODULES_CMAKE" \
             build
 
-      - name: Verify native modules were compiled
+      - name: Verify native modules and graphics API
         run: |
           set -eu
           BUILD_DIR="micropython/ports/esp32/build"
-          grep -R -q "modmodbus.c" "$BUILD_DIR/build.ninja"
-          grep -R -q "modoled.c" "$BUILD_DIR/build.ninja"
-          grep -a -q "transport_port_in_progress" "$BUILD_DIR/micropython.bin"
-          grep -a -q "driver_port_in_progress" "$BUILD_DIR/micropython.bin"
-          echo "Both native module stubs are present in micropython.bin"
+          grep -q "modmodbus.c" "$BUILD_DIR/build.ninja"
+          grep -q "modoled.c" "$BUILD_DIR/build.ninja"
+          grep -a -q "modbus_native_extended" "$BUILD_DIR/micropython.bin"
+          grep -a -q "native_graphics_ready" "$BUILD_DIR/micropython.bin"
+          grep -a -q "draw_bitmap" "$BUILD_DIR/micropython.bin"
+          grep -a -q "fill_circle" "$BUILD_DIR/micropython.bin"
+          grep -q "MP_THREAD_GIL_EXIT" native_modules/modbus/modmodbus.c
+          grep -q "MP_THREAD_GIL_ENTER" native_modules/modbus/modmodbus.c
+          grep -q "O_NONBLOCK" native_modules/modbus/modmodbus.c
+          ! grep -q "lwip/fcntl.h" native_modules/modbus/modmodbus.c
+          grep -q "select(fd+1" native_modules/modbus/modmodbus.c
+          grep -q "SO_ERROR" native_modules/modbus/modmodbus.c
+          grep -q "mb_tcp_exchange_vm_safe" native_modules/modbus/modmodbus.c
+          echo "Native Modbus and OLED graphics modules verified"
 
       - name: Collect firmware and build metadata
         if: success()
